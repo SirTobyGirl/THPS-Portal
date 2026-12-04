@@ -1,0 +1,31 @@
+# Game data and anything derived from it: never commit any of this.
+roms/
+bios/
+refs/
+video/
+*.thpkg
+*.iso
+*.bin
+*.cue
+*.img
+*.rec
+*.xa
+*.str
+*.vab
+*.psx
+# Build output
+build*/
+target/
+dist/
+release/
+out/
+*.o
+*.a
+*.log
+*.png
+!docs/**/*.png
+# Local files
+.idea/
+.vscode/
+*.swp
+.DS_Store

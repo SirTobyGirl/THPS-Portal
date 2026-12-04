@@ -1,0 +1,70 @@
+# THPS sandbox base
+
+A small, stripped-down base for **experiments** on top of a clean-room engine for the PlayStation Tony Hawk's Pro Skater games:
+deterministic 30 Hz skater physics, collision and rails, a GLES 3.0 renderer, sound and the retail-style HUD, all driven by data read
+from **your own disc** at run time. Fork it, drop an experiment into `engine/src/experiments/`, and play.
+
+> **Everything here is experimental.** It is unfinished software, provided as is, with no warranty. It may crash or behave unexpectedly,
+> and the authors are not responsible for any damage or data loss from building or using it. It is not affiliated with the games'
+> publishers.
+
+**No game data is included, and none must ever be committed.** The repository contains only code. Levels, models, sounds and the physics
+tables are read from a package you build yourself from a disc image you own. `.gitignore` already excludes `roms/`, `bios/`, `refs/`,
+`*.thpkg` and build output. Comments that mention `ADR-n` refer to the decision log of the larger project this was cut from.
+
+## What is in it
+
+| Part | What |
+|---|---|
+| `rust/thpkg-core` | the `.thpkg` container format |
+| `rust/thps-extract` | disc reader, format decoders and the `thps-extract` command line (pack a disc into a `.thpkg`) |
+| `rust/thps-ffi` | the C ABI the engine uses (`engine/include/thps_ffi.h` is generated from it) |
+| `engine/` | C++20 engine: SDL3 + GLES 3.0 renderer, skater physics, camera, collision, sound, HUD, direct-boot viewer |
+| `engine/src/experiments/` | the extension point (empty): see below |
+
+Left out on purpose: the multi-mode menu, career / story / Spider-Man campaign code, the builder GUI and the PS2 porter.
+
+## Build
+
+Needs Rust (stable), CMake 3.22+, a C++20 compiler, SDL3 and GLES 3.0 headers (Ninja optional).
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release   # fetches Corrosion; if it cannot find rustc, add -DRust_COMPILER=$(rustup which rustc) -DRust_CARGO=$(rustup which cargo)
+cmake --build build
+```
+
+This gives `build/engine/thps_viewer` and `build/thps-extract`.
+
+## Pack your disc and run
+
+```bash
+build/thps-extract pack "Tony Hawk's Pro Skater.bin" -o thps1.thpkg        # your own disc image (.bin/.img/.cue)
+build/engine/thps_viewer thps1.thpkg --list-levels
+build/engine/thps_viewer thps1.thpkg --level warehouse --skate
+```
+
+Keyboard: arrows / WASD steer, Space or Enter ollie, Z grind, X flip, C grab, Q / E spin, R respawn, Tab camera, H hides the help, Esc quits.
+A gamepad adds to the keyboard. Other games' levels need the skater tables of THPS 1: `--tables thps1.thpkg`.
+
+Headless (for tests and screenshots): `thps_viewer thps1.thpkg --skate --ticks 150 --hold up,jump --screenshot out.png`
+(`--hold` tokens: `up down left right jump flip grab grind special`; `--wav out.wav` renders the sound of the run, `--dump-frames DIR` every tick's frame).
+
+## Experiments
+
+An experiment is one `.cpp` file in `engine/src/experiments/` (see `experiment_hook.h` there). It derives from `ExperimentHook`
+(`init`, `fixed_tick`, `render_overlay`, `shutdown`) and registers itself with `THPS_REGISTER_EXPERIMENT`. CMake compiles every file in that
+folder into the viewer and the main loop calls the hooks, so no core file changes and your fork keeps merging cleanly with this base.
+`thps_viewer --list-experiments` lists what is registered; `--experiment NAME` runs only the named ones.
+
+## Verify
+
+```bash
+./scripts/verify_slice.sh      # Rust tests + clippy, FFI round trip, headless skater / HUD / sound / hook tests, GLES 3.0 shader lint
+```
+
+Needs no game data. With your own package, `THPS_TEST_PKG=thps1.thpkg ./scripts/verify_slice.sh` also runs the real-Warehouse physics tests.
+
+## Clean-room rule
+
+The physics and formats here were written from format specifications and checked against recorded behaviour, never from another
+project's source. Keep it that way: do not paste in code from decompilations or from other recompilation projects.

@@ -1,0 +1,14 @@
+[package]
+name = "thps-extract"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thpkg-core = { path = "../thpkg-core" }
+
+[lib]
+name = "thps_extract"
+
+[[bin]]
+name = "thps-extract"
+path = "src/main.rs"
