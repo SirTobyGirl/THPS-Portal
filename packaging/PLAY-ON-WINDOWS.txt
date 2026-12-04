@@ -1,0 +1,22 @@
+THPS-Portal for Windows (experimental, for testing)
+==================================================
+
+You need your own copy of Tony Hawk's Pro Skater (PlayStation disc image: .cue + .bin, or .bin/.img/.iso). No game data is included.
+
+Easy way
+1. Double-click thps-launcher.exe.
+2. Select disc... (your THPS 1 disc image), then Build. It takes a minute or two.
+3. Play. In the game, press F to shoot an Orange and then a Blue portal onto flat walls and skate through them.
+
+Without the launcher (command prompt in this folder)
+  thps-extract.exe pack "C:\path\to\Tony Hawk's Pro Skater (USA).cue" -o thps1.thpkg
+  thps_viewer.exe thps1.thpkg --level warehouse --skate
+
+Controls: arrows or WASD steer, Space ollie, Z grind, X flip, C grab, Q/E spin, F fire a portal, R respawn, Tab camera, H hide help, Esc quit.
+
+Notes
+- Needs a GPU driver with OpenGL ES 3.0 support through WGL (NVIDIA, AMD and Intel drivers normally have it). If the game closes at once with a
+  "no GLES 3.0 context" message, update your graphics driver and tell us your GPU.
+- Keep SDL3.dll next to thps_viewer.exe.
+- Experimental software, no warranty; non-commercial use only (see LICENSE). Not affiliated with the games' publishers.
+- Problems and logs: https://github.com/SirTobyGirl/THPS-Portal/issues

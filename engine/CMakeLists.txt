@@ -1,13 +1,36 @@
 # THPS sandbox engine: SDL3 + GLES 3.0 viewer, deterministic skater physics, collision, sound and HUD.
 find_package(SDL3 CONFIG REQUIRED)
-find_library(GLES3_LIBRARY NAMES GLESv2 GLESv3 REQUIRED)
+if(WIN32)
+  # Windows has no GLES library to link against (opengl32.dll exports GL 1.1 only). Every GL ES 3.0 function the engine calls is defined as a
+  # trampoline resolved at run time through SDL_GL_GetProcAddress (scripts/gen_gl_shim.py), so one exe runs on any driver that offers an ES 3.0
+  # context. The Khronos headers come from THPS_GLES_HEADERS (a folder holding GLES3/gl3.h, GLES3/gl3platform.h, GLES2/gl2platform.h, KHR/khrplatform.h).
+  set(THPS_GLES_HEADERS "" CACHE PATH "folder with the Khronos GLES3 headers (Windows builds)")
+  find_path(GLES3_INCLUDE_DIR GLES3/gl3.h HINTS ${THPS_GLES_HEADERS} REQUIRED)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(GL_SHIM ${CMAKE_CURRENT_BINARY_DIR}/generated/gl_shim.c)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/generated)
+  execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/gen_gl_shim.py ${GLES3_INCLUDE_DIR}/GLES3/gl3.h ${CMAKE_CURRENT_SOURCE_DIR}/src
+                  OUTPUT_FILE ${GL_SHIM} RESULT_VARIABLE GL_SHIM_RC)
+  if(NOT GL_SHIM_RC EQUAL 0)
+    message(FATAL_ERROR "gen_gl_shim.py failed")
+  endif()
+  add_compile_definitions(GL_APICALL=)  # the gl* prototypes are plain functions (the shim defines them), never dllimport
+  add_library(thps_gl_shim STATIC ${GL_SHIM})
+  target_include_directories(thps_gl_shim PRIVATE ${GLES3_INCLUDE_DIR})
+  target_link_libraries(thps_gl_shim PRIVATE SDL3::SDL3)
+  set(GLES3_LIBRARY thps_gl_shim)
+else()
+  find_library(GLES3_LIBRARY NAMES GLESv2 GLESv3 REQUIRED)
+endif()
 
 # Some toolchains do not search the host /usr/include. Append it as a last resort (-idirafter) so GLES3 headers resolve without
 # shadowing the toolchain's own headers.
 include(CheckIncludeFileCXX)
 check_include_file_cxx("GLES3/gl3.h" HAVE_GLES3_HEADERS)
 set(GLES3_EXTRA_FLAGS "")
-if(NOT HAVE_GLES3_HEADERS)
+if(WIN32)
+  set(GLES3_EXTRA_FLAGS "SHELL:-I${GLES3_INCLUDE_DIR}")
+elseif(NOT HAVE_GLES3_HEADERS)
   find_path(GLES3_INCLUDE_DIR GLES3/gl3.h PATHS /usr/include /usr/local/include REQUIRED)
   set(GLES3_EXTRA_FLAGS "SHELL:-idirafter ${GLES3_INCLUDE_DIR}")
 endif()

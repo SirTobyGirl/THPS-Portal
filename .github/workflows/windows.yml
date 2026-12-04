@@ -1,0 +1,64 @@
+# Builds the Windows (x86_64) player package on a GitHub Windows runner: thps_viewer.exe, thps-extract.exe, thps-launcher.exe, SDL3.dll.
+# Run it from the Actions tab (workflow_dispatch) or push a v* tag; the zip is attached to the run as an artifact.
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: >-
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-clang mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-sdl3 mingw-w64-x86_64-python
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-gnu
+      - name: Khronos GLES 3 headers
+        run: |
+          mkdir -p khr/GLES3 khr/GLES2 khr/KHR
+          curl -fsSL https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GLES3/gl3.h -o khr/GLES3/gl3.h
+          curl -fsSL https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GLES3/gl3platform.h -o khr/GLES3/gl3platform.h
+          curl -fsSL https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GLES2/gl2platform.h -o khr/GLES2/gl2platform.h
+          curl -fsSL https://raw.githubusercontent.com/KhronosGroup/EGL-Registry/main/api/KHR/khrplatform.h -o khr/KHR/khrplatform.h
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DTHPS_GLES_HEADERS="$PWD/khr" -DRust_CARGO_TARGET=x86_64-pc-windows-gnu
+      - name: Build viewer and packer
+        run: cmake --build build --target thps_viewer thps-extract --parallel
+      - name: Launcher (egui)
+        continue-on-error: true
+        run: cargo build -p thps-launcher --release
+      - name: Smoke test
+        run: |
+          set -e
+          ls -la build build/engine | head -40
+          EXTRACT="$(find build -name thps-extract.exe | head -1)"
+          cp /mingw64/bin/SDL3.dll build/engine/
+          "$EXTRACT" make-fixture fixture.thpkg
+          build/engine/thps_viewer.exe --list-experiments
+      - name: Package
+        run: |
+          set -e
+          D=dist/THPS-Portal-windows-x86_64
+          mkdir -p "$D"
+          cp build/engine/thps_viewer.exe build/engine/SDL3.dll "$D"/
+          cp "$(find build -name thps-extract.exe | head -1)" "$D"/
+          [ -f target/release/thps-launcher.exe ] && cp target/release/thps-launcher.exe "$D"/ || echo "no launcher built"
+          cp LICENSE README.md "$D"/
+          cp packaging/PLAY-ON-WINDOWS.txt "$D"/
+          ls -la "$D"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THPS-Portal-windows-x86_64
+          path: dist/THPS-Portal-windows-x86_64

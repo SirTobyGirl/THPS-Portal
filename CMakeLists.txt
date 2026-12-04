@@ -32,6 +32,11 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "64-bit target required")
 endif()
 
+if(WIN32)
+  # One self-contained exe: the C and C++ runtimes and winpthread are linked in (SDL3.dll stays beside it).
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static")
+endif()
+
 enable_testing()
 add_executable(ffi_roundtrip tests/ffi/ffi_roundtrip.cpp)
 target_link_libraries(ffi_roundtrip PRIVATE thps_engine)

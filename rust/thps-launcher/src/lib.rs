@@ -15,6 +15,10 @@ pub fn is_disc_file(p: &Path) -> bool {
 
 /// Where packages are written: `$XDG_DATA_HOME/thps-sandbox`, `~/.local/share/thps-sandbox` (Windows: under `%USERPROFILE%`), or `./packages`.
 pub fn default_out_dir() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(d) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        return PathBuf::from(d).join("thps-sandbox");
+    }
     if let Some(d) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(d).join("thps-sandbox");
     }
