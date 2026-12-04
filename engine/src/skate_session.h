@@ -103,6 +103,7 @@ class SkateSession {
   phys::CollisionWorld& mutable_world() { return world_; }
   phys::Scoring& mutable_scoring() { return scoring_; }
   const phys::Camera& camera() const { return camera_; }
+  phys::Camera& mutable_camera() { return camera_; }  // for experiments that move the player (portals): transform the chase camera with him
   const phys::Viewport& viewport() const { return viewport_; }
 
  private:

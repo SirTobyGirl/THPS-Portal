@@ -16,6 +16,7 @@ class Alpha : public thps::experiments::ExperimentHook {
   const char* name() const override { return "alpha"; }
   bool init(const thps::experiments::Context&, std::string*) override { g_log.push_back("alpha.init"); return true; }
   void fixed_tick(const thps::experiments::Context& c, thps::phys::Input& in) override { g_log.push_back("alpha.tick"); in.ollie = true; (void)c; }
+  void after_tick(const thps::experiments::Context&) override { g_log.push_back("alpha.after"); }
   void render_overlay(const thps::experiments::Context&, std::vector<std::string>& lines) override { lines.push_back("ALPHA"); }
   void shutdown() override { g_log.push_back("alpha.shutdown"); }
 };
@@ -42,10 +43,11 @@ int main() {
     CHECK(h.init(ctx, &err));
     thps::phys::Input in;
     h.fixed_tick(ctx, in);
+    h.after_tick(ctx);
     CHECK(in.ollie);
     CHECK(h.render_overlay(ctx) == std::vector<std::string>{"ALPHA"});
     h.shutdown();
-    CHECK(g_log == (std::vector<std::string>{"alpha.init", "alpha.tick", "alpha.shutdown"}));
+    CHECK(g_log == (std::vector<std::string>{"alpha.init", "alpha.tick", "alpha.after", "alpha.shutdown"}));
   }
   {  // all of them: beta's init failure is reported with its name and stops the run
     Host h;

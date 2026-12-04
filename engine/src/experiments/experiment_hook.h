@@ -16,8 +16,9 @@
 //   THPS_REGISTER_EXPERIMENT(LowGravity)
 //   }
 //
+// (after_tick was added for the portal experiment; hooks that do not need it ignore it.)
 // Order of calls: init (once, after the level and skater are loaded), then per 30 Hz logic tick fixed_tick (before the skater steps;
-// `input` may be edited), per rendered frame render_overlay (lines go to the top-right text panel; the Renderer is in the context for
+// `input` may be edited) and after_tick (after he stepped), per rendered frame render_overlay (lines go to the top-right text panel; the Renderer is in the context for
 // anything fancier), and shutdown (once, on the way out). All hooks run in registration order; `--experiment NAME` (repeatable) enables
 // only the named ones, `--list-experiments` prints what is registered. Hooks must stay deterministic if a fork wants replays to match.
 #pragma once
@@ -55,6 +56,8 @@ class ExperimentHook {
   virtual const char* name() const = 0;
   virtual bool init(const Context&, std::string* /*err*/) { return true; }  // false: the viewer reports the error and exits
   virtual void fixed_tick(const Context&, phys::Input&) {}
+  // Once per logic tick, after the skater stepped (and after the main loop updated animation): the place to react to where he ended up.
+  virtual void after_tick(const Context&) {}
   virtual void render_overlay(const Context&, std::vector<std::string>& /*lines*/) {}
   virtual void shutdown() {}
 };
@@ -95,6 +98,7 @@ class Host {
     return true;
   }
   void fixed_tick(const Context& c, phys::Input& in) { for (auto& h : hooks_) h->fixed_tick(c, in); }
+  void after_tick(const Context& c) { for (auto& h : hooks_) h->after_tick(c); }
   std::vector<std::string> render_overlay(const Context& c) {
     std::vector<std::string> lines;
     for (auto& h : hooks_) h->render_overlay(c, lines);

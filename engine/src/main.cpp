@@ -458,6 +458,7 @@ int run(thps::GlWindow& win, Options opt) {
     experiments.fixed_tick(ctx, in);
     skate->tick(in);
     ++ctx.tick;
+    experiments.after_tick(ctx);
     animate();
   };
 
