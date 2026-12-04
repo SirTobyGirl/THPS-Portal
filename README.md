@@ -82,3 +82,12 @@ Needs no game data. With your own package, `THPS_TEST_PKG=thps1.thpkg ./scripts/
 
 The physics and formats here were written from format specifications and checked against recorded behaviour, never from another
 project's source. Keep it that way: do not paste in code from decompilations or from other recompilation projects.
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE): you may use, change and share this code for **any non-commercial purpose** (personal use,
+hobby projects, research, education, and so on). Commercial use is not allowed. Keep the `LICENSE` file and its `Required Notice:` line with any copy
+you share. This is a source-available license, not an OSI "open source" one.
+
+The license covers only the code in this repository. It gives you no rights to Tony Hawk's games or anything in them: you supply your own disc, and the
+game data stays yours and the publishers'. Third-party dependencies (SDL3, egui, Corrosion and the Rust crates) keep their own licenses.
