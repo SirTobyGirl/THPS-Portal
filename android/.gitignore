@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+app/.cxx/
+app/libs/
+local.properties
+*.apk
+*.keystore
+signing.properties

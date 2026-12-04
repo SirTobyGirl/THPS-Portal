@@ -1,6 +1,8 @@
 # THPS sandbox engine: SDL3 + GLES 3.0 viewer, deterministic skater physics, collision, sound and HUD.
 find_package(SDL3 CONFIG REQUIRED)
-if(WIN32)
+if(ANDROID)
+  set(GLES3_LIBRARY GLESv3)  # the NDK's libGLESv3 holds the ES 3.0 entry points (libGLESv2 only has ES 2.0)
+elseif(WIN32)
   # Windows has no GLES library to link against (opengl32.dll exports GL 1.1 only). Every GL ES 3.0 function the engine calls is defined as a
   # trampoline resolved at run time through SDL_GL_GetProcAddress (scripts/gen_gl_shim.py), so one exe runs on any driver that offers an ES 3.0
   # context. The Khronos headers come from THPS_GLES_HEADERS (a folder holding GLES3/gl3.h, GLES3/gl3platform.h, GLES2/gl2platform.h, KHR/khrplatform.h).
@@ -113,8 +115,15 @@ foreach(exp_dir ${THPS_EXPERIMENT_DIRS})
     endif()
   endif()
 endforeach()
-add_executable(thps_viewer src/main.cpp ${THPS_EXPERIMENT_OBJECTS})
-target_link_libraries(thps_viewer PRIVATE thps_engine_core)
+if(ANDROID)
+  # SDL's Android activity loads libmain.so and calls SDL_main.
+  add_library(thps_viewer SHARED src/main.cpp ${THPS_EXPERIMENT_OBJECTS})
+  set_target_properties(thps_viewer PROPERTIES OUTPUT_NAME main)
+  target_link_libraries(thps_viewer PRIVATE thps_engine_core log android)
+else()
+  add_executable(thps_viewer src/main.cpp ${THPS_EXPERIMENT_OBJECTS})
+  target_link_libraries(thps_viewer PRIVATE thps_engine_core)
+endif()
 target_compile_options(thps_viewer PRIVATE -Wall -Wextra -Werror)
 
 # ---- tests ----

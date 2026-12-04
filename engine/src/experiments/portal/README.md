@@ -2,7 +2,7 @@
 
 A Blue / Orange portal pair for the skater, ported from the parent project's portal proof of concept. **Experimental.**
 
-- **F** fires an orb along the skater's heading. The first shot is Orange, the second Blue (the queue only flips on a placement). An orb sticks to
+- **F** (gamepad **R2**, or a tap on Android) fires an orb along the skater's heading. The first shot is Orange, the second Blue (the queue only flips on a placement). An orb sticks to
   a flat wall only (a floor, ceiling, vert ramp or too-small wall makes it fizzle) and cuts the wall open so the skater can leave through it.
   It resolves at once (hitscan) and a shot near a corner slides along the wall.
 - Skate through a portal: the skater and the chase camera come out of the other one with **momentum, combo and special meter kept**
@@ -27,7 +27,6 @@ A Blue / Orange portal pair for the skater, ported from the parent project's por
 - **Level-to-level doors** (the pre-mapped network of three doors per level, the portal menu, crossing into another level): they need a pool of
   loaded scenes and sessions that the main loop swaps between, which the sandbox's single-scene loop does not have. Their records
   (`Portal::slot`, `place_link`, `link_portal`) are still in `portal.h` and tested, unused by the experiment.
-- Gamepad fire (keyboard `F` only).
 
 ## Core changes this needed (both additive, one commit)
 

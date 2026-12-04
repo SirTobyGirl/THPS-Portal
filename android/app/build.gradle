@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.application'
+}
+
+// One version for every platform: the workspace version in the root Cargo.toml (X.Y.Z -> versionCode X*10000 + Y*100 + Z).
+def cargoVersion = (file('../../Cargo.toml').text =~ /(?m)^version = "(\d+)\.(\d+)\.(\d+)"/)[0]
+def appVersionName = "${cargoVersion[1]}.${cargoVersion[2]}.${cargoVersion[3]}"
+def appVersionCode = cargoVersion[1].toInteger() * 10000 + cargoVersion[2].toInteger() * 100 + cargoVersion[3].toInteger()
+
+def sdlNativeLibs = layout.buildDirectory.dir('generated/sdlJniLibs')
+def extractSdlNativeLibs = tasks.register('extractSdlNativeLibs', Sync) {
+    from(zipTree(file('libs/SDL3-3.4.16.aar'))) {
+        include 'prefab/modules/SDL3-shared/libs/android.*/libSDL3.so'
+        eachFile {
+            path = path.replaceFirst('prefab/modules/SDL3-shared/libs/android\\.', '')
+        }
+        includeEmptyDirs = false
+    }
+    into sdlNativeLibs
+}
+
+// Release signing: a key outside the repository . Android refuses an update signed with a different key, so the
+// same keystore must be used for every release. Without the file the release build is left unsigned.
+def signingFile = file(System.getenv('THPS_SIGNING_PROPERTIES') ?: "${System.getProperty('user.home')}/android/thps-portal-signing.properties")
+def signingProps = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signingProps.load(it) }
+
+android {
+    namespace 'org.thpsportal'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.thpsportal'
+        minSdk 29
+        targetSdk 35
+        versionCode appVersionCode
+        versionName appVersionName
+
+        ndk { abiFilters 'arm64-v8a' }
+
+        externalNativeBuild {
+            cmake {
+                // Gradle's CMake environment has no ~/.cargo/bin on PATH: give Corrosion the Rust tools explicitly.
+                def cargoBin = "${System.getProperty('user.home')}/.cargo/bin"
+                arguments '-DANDROID_STL=c++_shared', "-DRust_COMPILER=${cargoBin}/rustc", "-DRust_CARGO=${cargoBin}/cargo"
+                targets 'thps_viewer'
+            }
+        }
+    }
+
+    buildFeatures { prefab true }
+
+    signingConfigs {
+        release {
+            if (signingProps.containsKey('storeFile')) {
+                storeFile file(signingProps.getProperty('storeFile'))
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingProps.containsKey('storeFile')) signingConfig signingConfigs.release
+            ndk { debugSymbolLevel 'NONE' }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+
+    sourceSets {
+        main { jniLibs.srcDir sdlNativeLibs }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn extractSdlNativeLibs }
+
+dependencies {
+    implementation files('libs/SDL3-3.4.16.aar')
+}

@@ -630,6 +630,19 @@ int run(thps::GlWindow& win, Options opt) {
 
 int main(int argc, char** argv) {
   Options opt;
+#if defined(__ANDROID__)
+  // No command line on a phone: play the Warehouse from `thps1.thpkg` in the app's own files folder (Android/data/<package>/files).
+  if (argc <= 1) {
+    const char* dir = SDL_GetAndroidExternalStoragePath();
+    opt.package = std::string(dir ? dir : "") + "/thps1.thpkg";
+    opt.skate = true;
+    std::error_code ec;
+    if (!std::filesystem::exists(opt.package, ec)) {
+      report("Copy thps1.thpkg (built on a computer from your own THPS 1 disc) to:\n%s\n\nthen start the game again.", dir ? dir : "(unknown folder)");
+      return 1;
+    }
+  }
+#endif
   if (!parse(argc, argv, &opt) || (opt.package.empty() && !opt.list_pads && !opt.list_experiments)) {
     report("usage: %s <game.thpkg> [--level NAME | --list-levels] [--skate [--skater N] [--tables thps1.thpkg]] [--geometry a.psx].. [--library b.psx].. "
            "[--trg level_t.trg] [--overlay] [--fog] [--spawn] [--screenshot out.png [--ticks N] [--hold up,jump,..]] [--width W] [--height H] "

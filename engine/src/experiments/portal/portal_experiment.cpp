@@ -116,8 +116,21 @@ class PortalExperiment : public thps::experiments::ExperimentHook {
     if (!ready_) return;
     prev_ = ref_point(*c.session);
     if (std::find(auto_fire_.begin(), auto_fire_.end(), c.tick) != auto_fire_.end()) fire_request_ = true;
-    const bool* keys = SDL_GetKeyboardState(nullptr);  // F fires (edge detected: one orb per press)
-    const bool f = keys && keys[SDL_SCANCODE_F];
+    // Fire: F on the keyboard, the right trigger (R2) on a gamepad, a tap on Android (touch is mapped to the left mouse button). Edge detected:
+    // one orb per press.
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    bool f = keys && keys[SDL_SCANCODE_F];
+    if (pad_ && !SDL_GamepadConnected(pad_)) { SDL_CloseGamepad(pad_); pad_ = nullptr; }
+    if (!pad_ && c.tick % 30 == 0) {
+      int n = 0;
+      SDL_JoystickID* ids = SDL_GetGamepads(&n);
+      if (ids && n > 0) pad_ = SDL_OpenGamepad(ids[0]);  // the same pad the main loop uses: SDL shares one handle
+      SDL_free(ids);
+    }
+    if (pad_ && SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) f = true;
+#if defined(__ANDROID__)
+    if (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) f = true;
+#endif
     if (f && !f_down_) fire_ = true;
     f_down_ = f;
   }
@@ -151,7 +164,8 @@ class PortalExperiment : public thps::experiments::ExperimentHook {
 
   void render_overlay(const thps::experiments::Context& c, std::vector<std::string>& lines) override {
     if (!ready_) return;
-    lines.push_back("PORTALS: F FIRES (ORANGE, THEN BLUE)");
+    lines.push_back("PORTALS: F / PAD R2 / TAP FIRES");
+    lines.push_back("  ORANGE FIRST, THEN BLUE");
     lines.push_back(std::string("  BLUE ") + (set_.get(PortalId::Blue).live ? "OPEN" : "-") + "  ORANGE " + (set_.get(PortalId::Orange).live ? "OPEN" : "-") + "  CROSSINGS " + std::to_string(crossings_));
     w_ = c.viewport_w;
     h_ = c.viewport_h;
@@ -182,6 +196,8 @@ class PortalExperiment : public thps::experiments::ExperimentHook {
   }
 
   void shutdown() override {
+    if (pad_) SDL_CloseGamepad(pad_);
+    pad_ = nullptr;
     renderer_.release();
     ready_ = false;
   }
@@ -225,6 +241,7 @@ class PortalExperiment : public thps::experiments::ExperimentHook {
   std::vector<Spark> streaks_;
   uint32_t rng_ = 12345;
   std::vector<uint64_t> auto_fire_;
+  SDL_Gamepad* pad_ = nullptr;
   int crossings_ = 0;
 };
 
