@@ -6,4 +6,4 @@ default-members = ["rust/thpkg-core", "rust/thps-extract", "rust/thps-ffi"]
 
 [workspace.package]
 edition = "2021"
-version = "0.1.0"
+version = "0.2.0"

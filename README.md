@@ -67,7 +67,7 @@ An experiment is a folder `engine/src/experiments/<name>/` (see `experiment_hook
 into the viewer and every `<name>/tests/*_headless.cpp` into a test, and the main loop calls the hooks, so no core file changes and your fork keeps
 merging cleanly with this base. `thps_viewer --list-experiments` lists what is registered; `--experiment NAME` runs only the named ones.
 
-The first experiment is **THPS-Paint** (`engine/src/experiments/paint/`): the skater leaves a coloured ribbon of paint behind him. The skeleton
+Experiments so far: **THPS + Portals** (`portal/`, working: F fires Blue and Orange portals on walls, skate through them with your momentum) and **THPS-Paint** (`engine/src/experiments/paint/`): the skater leaves a coloured ribbon of paint behind him. Its skeleton
 works; `BRIEF.md` in its folder says what is left and `HANDBACK.md` is where an implementing agent reports back. AI agents: read `AGENTS.md` first.
 
 ## Verify
