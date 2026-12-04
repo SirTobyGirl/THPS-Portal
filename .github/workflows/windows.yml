@@ -35,7 +35,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DTHPS_GLES_HEADERS="$PWD/khr" -DRust_CARGO_TARGET=x86_64-pc-windows-gnu
       - name: Build viewer and packer
-        run: cmake --build build --target thps_viewer thps-extract --parallel
+        run: cmake --build build --target thps_viewer cargo-build_thps-extract --parallel
       - name: Launcher (egui)
         continue-on-error: true
         run: cargo build -p thps-launcher --release
