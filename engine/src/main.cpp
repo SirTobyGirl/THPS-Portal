@@ -40,6 +40,7 @@
 #include "png.h"
 #include "renderer.h"
 #include "scene.h"
+#include "setup_screen.h"
 #include "skate_session.h"
 
 namespace phys = thps::phys;
@@ -57,6 +58,7 @@ struct Options {
   std::string package;
   std::vector<std::string> geometry, library, experiments;
   std::string screenshot, trg, restart, level = "warehouse", tables, hold, wav, dump_dir;
+  std::string setup_disc;  // --setup-disc <image>: build the package (the positional argument names it) from this disc image first, showing the setup screen
   int width = 1280, height = 720;  // 16:9 widescreen
   bool has_cam = false;
   float cam[5] = {0, 0, 0, 0, 0};
@@ -85,6 +87,7 @@ bool parse(int argc, char** argv, Options* o) {
     else if (a == "--hold" && need(1)) o->hold = argv[++i];
     else if (a == "--wav" && need(1)) o->wav = argv[++i];
     else if (a == "--dump-frames" && need(1)) o->dump_dir = argv[++i];
+    else if (a == "--setup-disc" && need(1)) o->setup_disc = argv[++i];
     else if (a == "--experiment" && need(1)) o->experiments.push_back(argv[++i]);
     else if (a == "--overlay") o->overlay = true;
     else if (a == "--fog") o->fog = true;
@@ -635,12 +638,7 @@ int main(int argc, char** argv) {
   if (argc <= 1) {
     const char* dir = SDL_GetAndroidExternalStoragePath();
     opt.package = std::string(dir ? dir : "") + "/thps1.thpkg";
-    opt.skate = true;
-    std::error_code ec;
-    if (!std::filesystem::exists(opt.package, ec)) {
-      report("Copy thps1.thpkg (built on a computer from your own THPS 1 disc) to:\n%s\n\nthen start the game again.", dir ? dir : "(unknown folder)");
-      return 1;
-    }
+    opt.skate = true;  // a missing package is handled below by the first-run setup screen (choose the disc, build the game)
   }
 #endif
   if (!parse(argc, argv, &opt) || (opt.package.empty() && !opt.list_pads && !opt.list_experiments)) {
@@ -682,6 +680,23 @@ int main(int argc, char** argv) {
   if (!win.create("THPS sandbox", opt.width, opt.height, !opt.screenshot.empty(), &err)) {
     report("%s\n", err.c_str());
     return 1;
+  }
+  {  // First run (or --setup-disc): build the package from the player's own disc image before starting the game.
+    bool need_setup = !opt.setup_disc.empty();
+#if defined(__ANDROID__)
+    std::error_code ec;
+    need_setup = need_setup || !std::filesystem::exists(opt.package, ec);
+#endif
+    if (need_setup && !opt.screenshot.empty()) {
+      report("--setup-disc is for the interactive viewer, not --screenshot runs\n");
+      win.destroy();
+      return 1;
+    }
+    if (need_setup && !thps::run_first_run_setup(win, opt.package, opt.setup_disc, &err)) {
+      if (!err.empty()) report("%s\n", err.c_str());
+      win.destroy();
+      return 1;
+    }
   }
   const int code = run(win, opt);
   win.destroy();

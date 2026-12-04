@@ -3,7 +3,7 @@
 use crate::iso::Disc;
 use crate::pipeline::{self, Options};
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 use thpkg_core::pack::PackReader;
 
@@ -21,7 +21,12 @@ pub fn resolve_image(p: &Path) -> Result<PathBuf, String> {
 pub fn open_disc(p: &Path) -> Result<Disc<BufReader<File>>, String> {
     let img = resolve_image(p)?;
     let f = File::open(&img).map_err(|e| format!("{}: {e}", img.display()))?;
-    Disc::open(BufReader::with_capacity(1 << 20, f)).map_err(|e| e.to_string())
+    open_disc_reader(f)
+}
+
+/// Opens a disc image from any reader (an open file, a file descriptor, memory): the sectors are read on demand, never the whole image at once.
+pub fn open_disc_reader<R: Read + Seek>(r: R) -> Result<Disc<BufReader<R>>, String> {
+    Disc::open(BufReader::with_capacity(1 << 20, r)).map_err(|e| e.to_string())
 }
 
 /// Human name and file stem for a game id (0 = unrecognised).
@@ -47,7 +52,10 @@ pub struct DiscSummary {
 
 /// Reads only the disc's directory and SYSTEM.CNF to identify the game.
 pub fn inspect_disc(p: &Path) -> Result<DiscSummary, String> {
-    let mut disc = open_disc(p)?;
+    summarize(&mut open_disc(p)?)
+}
+
+fn summarize<R: Read + Seek>(disc: &mut Disc<R>) -> Result<DiscSummary, String> {
     let files = disc.list_files().map_err(|e| e.to_string())?;
     let boot_file = match files.iter().find(|f| f.path.rsplit(['/', '\\']).next().is_some_and(|n| n.trim_end_matches(";1").eq_ignore_ascii_case("SYSTEM.CNF"))) {
         Some(cnf) => {
@@ -67,6 +75,23 @@ pub struct BuildResult {
     pub assets: usize,
     pub bytes: usize,
     pub warnings: Vec<String>,
+}
+
+/// Packs a disc read from `reader` into exactly the file `output` (written through `<output>.part`, so a failed or cut build leaves nothing under the final
+/// name), verifying the package first. `accept` sees the identified game before any packing starts and can refuse it.
+pub fn build_package_from_reader<R: Read + Seek>(reader: R, output: &Path, opts: &Options, accept: impl Fn(&DiscSummary) -> Result<(), String>) -> Result<BuildResult, String> {
+    let mut disc = open_disc_reader(reader)?;
+    let summary = summarize(&mut disc)?;
+    accept(&summary)?;
+    let (bytes, rep) = pipeline::pack_disc(&mut disc, opts).map_err(|e| e.to_string())?;
+    PackReader::open(&bytes).map_err(|c| format!("self-check failed: code {c}"))?;
+    if let Some(dir) = output.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let part = output.with_extension("thpkg.part");
+    std::fs::write(&part, &bytes).map_err(|e| format!("{}: {e}", part.display()))?;
+    std::fs::rename(&part, output).map_err(|e| format!("{}: {e}", output.display()))?;
+    Ok(BuildResult { output: output.to_path_buf(), assets: rep.assets, bytes: bytes.len(), warnings: rep.warnings })
 }
 
 /// Packs the disc into `<out_dir>/<stem>.thpkg`, verifying the written package.
@@ -96,5 +121,24 @@ mod tests {
         assert_eq!(resolve_image(&cue).unwrap(), dir.join("Game (USA).bin"));
         assert!(inspect_disc(&dir.join("missing.bin")).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn builds_from_a_reader_and_leaves_nothing_on_refusal() {
+        use crate::fixtures::build_thps1_like;
+        let dir = std::env::temp_dir().join(format!("thps_lib_reader_{}", std::process::id()));
+        let out = dir.join("sub/game.thpkg");
+        let disc = build_thps1_like(true);
+        let r = build_package_from_reader(std::io::Cursor::new(disc.clone()), &out, &Options::default(), |s| if s.game_id == pipeline::GAME_THPS1 { Ok(()) } else { Err("not THPS 1".into()) }).unwrap();
+        assert_eq!(r.output, out);
+        assert!(out.is_file() && !out.with_extension("thpkg.part").exists());
+        let bytes = std::fs::read(&out).unwrap();
+        assert_eq!(bytes.len(), r.bytes);
+        std::fs::remove_file(&out).unwrap();
+        let refused = build_package_from_reader(std::io::Cursor::new(disc), &out, &Options::default(), |_| Err("refused".into()));
+        assert_eq!(refused.unwrap_err(), "refused");
+        assert!(!out.exists() && !out.with_extension("thpkg.part").exists(), "a refused disc writes nothing");
+        assert!(build_package_from_reader(std::io::Cursor::new(vec![0u8; 100]), &out, &Options::default(), |_| Ok(())).is_err(), "garbage is an error, not a panic");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

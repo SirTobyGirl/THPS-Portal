@@ -31,7 +31,7 @@ static KEEP_CORE_TOC: unsafe extern "C" fn(*const u8, usize, *const thpkg_core::
 static KEEP_CORE_VAL: unsafe extern "C" fn(*const u8, usize, *const thpkg_core::ThpkgHeader) -> i32 =
     thpkg_core::thpkg_toc_validate;
 
-pub const THPS_FFI_ABI_VERSION: u32 = 16;
+pub const THPS_FFI_ABI_VERSION: u32 = 17;
 pub const THPS_OK: i32 = 0;
 pub const THPS_ERR_NULL: i32 = -1;
 pub const THPS_ERR_IO: i32 = -20;
@@ -40,6 +40,7 @@ pub const THPS_ERR_DECODE: i32 = -22;
 pub const THPS_ERR_UTF8: i32 = -23;
 pub const THPS_ERR_PACKAGE: i32 = -24;
 pub const THPS_ERR_INDEX: i32 = -25;
+pub const THPS_ERR_BUSY: i32 = -26;
 pub const THPS_ERR_PANIC: i32 = -99;
 
 pub const THPS_BLEND_OPAQUE: u8 = 255;
@@ -2561,6 +2562,140 @@ pub unsafe extern "C" fn thps_audio_free(a: *mut ThpsAudio) {
     }
 }
 
+// ---- building the game package from a disc image (Android first-run screen; shared with any front end) ----
+//
+// One build at a time, on a worker thread; the caller polls `thps_build_status`. Only a Tony Hawk's Pro Skater (THPS 1) disc is accepted. The package
+// is written through `<out>.part` and renamed once its self-check passed, so a cut or failed build never leaves a half file under the final name.
+
+#[derive(Clone)]
+enum BuildState {
+    Idle,
+    Building,
+    Done { assets: u32, bytes: u64 },
+    Failed(String),
+}
+
+static BUILD: std::sync::Mutex<BuildState> = std::sync::Mutex::new(BuildState::Idle);
+
+pub const THPS_BUILD_IDLE: u32 = 0;
+pub const THPS_BUILD_BUILDING: u32 = 1;
+pub const THPS_BUILD_DONE: u32 = 2;
+pub const THPS_BUILD_FAILED: u32 = 3;
+
+/// Progress of the build job. `assets` / `bytes` describe the finished package.
+#[repr(C)]
+pub struct ThpsBuildStatus {
+    pub state: u32,
+    pub assets: u32,
+    pub bytes: u64,
+}
+
+fn spawn_build<R: std::io::Read + std::io::Seek + Send + 'static>(mut reader: R, out: std::path::PathBuf) -> i32 {
+    {
+        let mut s = BUILD.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(*s, BuildState::Building) {
+            return THPS_ERR_BUSY;
+        }
+        *s = BuildState::Building;
+    }
+    std::thread::spawn(move || {
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let unreadable = |_| "This file cannot be read directly (is it in cloud storage?). Copy it to the device first, then choose the copy.".to_string();
+            let len = reader.seek(std::io::SeekFrom::End(0)).map_err(unreadable)?;
+            reader.seek(std::io::SeekFrom::Start(0)).map_err(unreadable)?;
+            if len < 1 << 20 {
+                return Err("That file is too small to be a disc image. If it is a .cue sheet, choose the .bin file next to it.".to_string());
+            }
+            thps_extract::library::build_package_from_reader(reader, &out, &thps_extract::pipeline::Options::default(), |s| {
+                if s.game_id == thps_extract::pipeline::GAME_THPS1 {
+                    Ok(())
+                } else if s.game_id == 0 {
+                    Err("This does not look like a Tony Hawk's Pro Skater disc image. Choose the .bin file of the first game (THPS 1).".to_string())
+                } else {
+                    Err(format!("That is {}. Choose the disc image of the first Tony Hawk's Pro Skater (THPS 1).", s.title))
+                }
+            })
+        }));
+        let state = match result {
+            Ok(Ok(b)) => BuildState::Done { assets: b.assets as u32, bytes: b.bytes as u64 },
+            Ok(Err(e)) => BuildState::Failed(e),
+            Err(_) => BuildState::Failed("Internal error while building. Please report it.".into()),
+        };
+        *BUILD.lock().unwrap_or_else(|e| e.into_inner()) = state;
+    });
+    THPS_OK
+}
+
+/// Starts building the package `out` from the disc image at `disc` (a `.bin`, `.img`, `.iso`, or a `.cue` whose `.bin` sits beside it).
+///
+/// # Safety
+/// `disc` and `out` must be NUL-terminated strings.
+#[no_mangle]
+pub unsafe extern "C" fn thps_build_start_path(disc: *const c_char, out: *const c_char) -> i32 {
+    if disc.is_null() || out.is_null() {
+        return THPS_ERR_NULL;
+    }
+    let (Ok(disc), Ok(out)) = (CStr::from_ptr(disc).to_str(), CStr::from_ptr(out).to_str()) else { return THPS_ERR_UTF8 };
+    let img = match thps_extract::library::resolve_image(std::path::Path::new(disc)) {
+        Ok(p) => p,
+        Err(_) => return THPS_ERR_IO,
+    };
+    match std::fs::File::open(&img) {
+        Ok(f) => spawn_build(f, std::path::PathBuf::from(out)),
+        Err(_) => THPS_ERR_IO,
+    }
+}
+
+/// Starts building the package `out` from an already open disc image file descriptor (Android's document picker hands one over; no copy, no storage
+/// permission). The job takes ownership of `fd` and closes it when it ends. Unix only.
+///
+/// # Safety
+/// `fd` must be an open, seekable, readable file descriptor that nothing else will close; `out` a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn thps_build_start_fd(fd: i32, out: *const c_char) -> i32 {
+    if out.is_null() {
+        return THPS_ERR_NULL;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::fd::FromRawFd;
+        if fd < 0 {
+            return THPS_ERR_IO;
+        }
+        let Ok(out) = CStr::from_ptr(out).to_str() else { return THPS_ERR_UTF8 };
+        spawn_build(std::fs::File::from_raw_fd(fd), std::path::PathBuf::from(out))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = fd;
+        THPS_ERR_IO
+    }
+}
+
+/// Fills `out` and, when the job failed, `text` with the reason (a sentence for the player).
+///
+/// # Safety
+/// `out` must be valid; `text` must have `cap` writable bytes (or be null).
+#[no_mangle]
+pub unsafe extern "C" fn thps_build_status(out: *mut ThpsBuildStatus, text: *mut c_char, cap: usize) -> i32 {
+    if out.is_null() {
+        return THPS_ERR_NULL;
+    }
+    let (state, assets, bytes, msg) = match BUILD.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        BuildState::Idle => (THPS_BUILD_IDLE, 0, 0, String::new()),
+        BuildState::Building => (THPS_BUILD_BUILDING, 0, 0, String::new()),
+        BuildState::Done { assets, bytes } => (THPS_BUILD_DONE, assets, bytes, String::new()),
+        BuildState::Failed(e) => (THPS_BUILD_FAILED, 0, 0, e),
+    };
+    *out = ThpsBuildStatus { state, assets, bytes };
+    if !text.is_null() && cap > 0 {
+        let n = msg.len().min(cap - 1);
+        std::ptr::copy_nonoverlapping(msg.as_ptr(), text as *mut u8, n);
+        *text.add(n) = 0;
+    }
+    THPS_OK
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2744,6 +2879,57 @@ mod tests {
             assert_eq!(thps_scene_load(pkg, list.as_ptr(), 1, std::ptr::null(), 0, &mut sc), THPS_ERR_NOT_FOUND);
             assert!(sc.is_null());
             thps_package_free(pkg);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn build_job_builds_refuses_and_reports() {
+        use std::ffi::CString;
+        let dir = std::env::temp_dir().join(format!("thps_ffi_build_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wait = || {
+            let mut st = ThpsBuildStatus { state: 0, assets: 0, bytes: 0 };
+            let mut text = [0 as c_char; 256];
+            for _ in 0..600 {
+                unsafe { thps_build_status(&mut st, text.as_mut_ptr(), text.len()) };
+                if st.state != THPS_BUILD_BUILDING {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let msg = unsafe { CStr::from_ptr(text.as_ptr()) }.to_string_lossy().into_owned();
+            (st.state, st.assets, msg)
+        };
+        // a synthetic THPS 1-like disc: built, written under the final name only
+        let disc = dir.join("disc.bin");
+        let mut image = thps_extract::fixtures::build_thps1_like(true);
+        image.resize(image.len().max(2 << 20), 0); // trailing sectors past the filesystem: lifts it over the "too small to be a disc" floor
+        std::fs::write(&disc, image).unwrap();
+        let (d, o) = (CString::new(disc.to_str().unwrap()).unwrap(), CString::new(dir.join("out/thps1.thpkg").to_str().unwrap()).unwrap());
+        assert_eq!(unsafe { thps_build_start_path(d.as_ptr(), o.as_ptr()) }, THPS_OK);
+        let (state, assets, msg) = wait();
+        assert_eq!((state, msg.as_str()), (THPS_BUILD_DONE, ""), "the synthetic THPS 1 disc must build");
+        assert!(assets > 0 && dir.join("out/thps1.thpkg").is_file() && !dir.join("out/thps1.thpkg.part").exists());
+        // garbage: a sentence, not a panic
+        let junk = dir.join("junk.bin");
+        std::fs::write(&junk, vec![7u8; 4096]).unwrap();
+        let (j, o2) = (CString::new(junk.to_str().unwrap()).unwrap(), CString::new(dir.join("junk.thpkg").to_str().unwrap()).unwrap());
+        assert_eq!(unsafe { thps_build_start_path(j.as_ptr(), o2.as_ptr()) }, THPS_OK);
+        let (state, _, msg) = wait();
+        assert_eq!(state, THPS_BUILD_FAILED);
+        assert!(msg.contains("too small") && !dir.join("junk.thpkg").exists(), "{msg}");
+        // a missing file and null arguments are errors at the call
+        let missing = CString::new(dir.join("nope.bin").to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { thps_build_start_path(missing.as_ptr(), o2.as_ptr()) }, THPS_ERR_IO);
+        assert_eq!(unsafe { thps_build_start_path(std::ptr::null(), o2.as_ptr()) }, THPS_ERR_NULL);
+        #[cfg(unix)]
+        {
+            use std::os::fd::IntoRawFd;
+            let fd = std::fs::File::open(&junk).unwrap().into_raw_fd();
+            assert_eq!(unsafe { thps_build_start_fd(fd, o2.as_ptr()) }, THPS_OK, "a descriptor works like a path");
+            assert_eq!(wait().0, THPS_BUILD_FAILED);
+            assert_eq!(unsafe { thps_build_start_fd(-1, o2.as_ptr()) }, THPS_ERR_IO);
         }
         std::fs::remove_dir_all(&dir).ok();
     }

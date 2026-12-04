@@ -67,7 +67,7 @@ Headless (for tests and screenshots): `thps_viewer thps1.thpkg --skate --ticks 1
   ceiling, vert ramp or too-small wall makes it fizzle) and cuts the wall open.
 - Skate through one portal and out of the other: the skater and the chase camera keep their momentum, combo and special meter.
 - Run: `build/engine/thps_viewer thps1.thpkg --level warehouse --skate` (the experiment is on by default; `--experiment portal` runs only it).
-- **Android** (test build): an APK for arm64 phones and handhelds; copy your `thps1.thpkg` to the app folder and play with a gamepad (R2 fires). See `android/README.md`.
+- **Android** (test build): an APK for arm64 phones and handhelds; on first start it builds the game from your own THPS 1 disc image (a file picker, no copying), then play with a gamepad (R2 fires). See `android/README.md`.
 - No keyboard (screenshots, demo captures): `THPS_PORTAL_FIRE=90,110 thps_viewer thps1.thpkg --skate --ticks 420 --hold up,left --screenshot out.png`
   fires at logic ticks 90 and 110.
 - Not included: level-to-level doors (they need a pool of loaded scenes the single-level loop does not have) and gamepad fire.

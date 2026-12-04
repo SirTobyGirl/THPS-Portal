@@ -81,6 +81,8 @@ add_library(thps_engine_core STATIC
   src/hud_draw.cpp
   src/gamepad.cpp
   src/scene_objects.cpp
+  src/setup_flow.cpp
+  src/setup_screen.cpp
   src/audio/mixer.cpp
   src/audio/audio_out.cpp
   src/renderer.cpp)
@@ -138,7 +140,7 @@ foreach(t camera_headless physics_headless feel_headless grind_headless props_he
   thps_test(${t} thps_physics)
   add_test(NAME physics_${t} COMMAND ${t})
 endforeach()
-foreach(t hud_headless mixer_headless gamepad_headless vert_headless)
+foreach(t hud_headless mixer_headless gamepad_headless vert_headless setup_flow_headless)
   thps_test(${t} thps_engine_core)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()

@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define THPS_FFI_ABI_VERSION 16
+#define THPS_FFI_ABI_VERSION 17
 
 #define THPS_OK 0
 
@@ -29,6 +29,8 @@
 
 #define THPS_ERR_INDEX -25
 
+#define THPS_ERR_BUSY -26
+
 #define THPS_ERR_PANIC -99
 
 #define THPS_BLEND_OPAQUE 255
@@ -38,6 +40,14 @@
 #define THPS_EMITTER_WATER_LEVEL 1
 
 #define THPS_EMITTER_TV_MONITOR 2
+
+#define THPS_BUILD_IDLE 0
+
+#define THPS_BUILD_BUILDING 1
+
+#define THPS_BUILD_DONE 2
+
+#define THPS_BUILD_FAILED 3
 
 /**
  * Opaque handle: the 175-entry effect table, the general bank (`skate2.vab`) and the level bank.
@@ -501,6 +511,15 @@ typedef struct ThpsSfxVoice {
   uint16_t adsr1;
   uint16_t adsr2;
 } ThpsSfxVoice;
+
+/**
+ * Progress of the build job. `assets` / `bytes` describe the finished package.
+ */
+typedef struct ThpsBuildStatus {
+  uint32_t state;
+  uint32_t assets;
+  uint64_t bytes;
+} ThpsBuildStatus;
 
 #ifdef __cplusplus
 extern "C" {
@@ -1180,6 +1199,33 @@ size_t thps_audio_sfx_voices(const struct ThpsAudio *a,
  * `a` null or from `thps_audio_load`, not freed before.
  */
 void thps_audio_free(struct ThpsAudio *a);
+
+/**
+ * Starts building the package `out` from the disc image at `disc` (a `.bin`, `.img`, `.iso`, or a `.cue` whose `.bin` sits beside it).
+ *
+ * # Safety
+ * `disc` and `out` must be NUL-terminated strings.
+ */
+int32_t thps_build_start_path(const char *disc,
+                              const char *out);
+
+/**
+ * Starts building the package `out` from an already open disc image file descriptor (Android's document picker hands one over; no copy, no storage
+ * permission). The job takes ownership of `fd` and closes it when it ends. Unix only.
+ *
+ * # Safety
+ * `fd` must be an open, seekable, readable file descriptor that nothing else will close; `out` a NUL-terminated string.
+ */
+int32_t thps_build_start_fd(int32_t fd,
+                            const char *out);
+
+/**
+ * Fills `out` and, when the job failed, `text` with the reason (a sentence for the player).
+ *
+ * # Safety
+ * `out` must be valid; `text` must have `cap` writable bytes (or be null).
+ */
+int32_t thps_build_status(struct ThpsBuildStatus *out, char *text, size_t cap);
 
 #ifdef __cplusplus
 }  // extern "C"

@@ -5,8 +5,13 @@ An SDL3 activity around the same engine (`libmain.so` is `engine/src/main.cpp`; 
 Build: `scripts/build_android.sh` (debug) or `--release` (signed). It uses the toolchain in `~/android-toolchain` (JDK 17, SDK 35, NDK 27, CMake 3.31.6,
 Gradle 8.13, SDL3 aar). Output: `release/THPS-Portal-android-arm64.apk`. `--install` pushes it over adb. Needs Android 10 (API 29) or newer, arm64.
 
-**Game data:** the app has no disc reader. Build `thps1.thpkg` on a computer from your own THPS 1 disc (the Windows launcher or `thps-extract pack`), then copy it to
-`Android/data/org.thpsportal/files/` on the device (the folder appears after the first launch). The app starts straight into the Warehouse.
+**Game data, first start:** the app builds the game from your own disc. It opens a setup screen: press A (or tap) and choose the disc image of the first
+Tony Hawk's Pro Skater, the **.bin** file, with the system file picker (not the .cue: the picker cannot reach the .bin beside it). The app reads the file in
+place (no copy, no storage permission), builds the game package (`thps1.thpkg`, about 26 MB, in `Android/data/org.thpsportal/files/`) and starts the
+Warehouse. It only accepts a THPS 1 disc and says so otherwise; `.chd` images are not supported. Keep the screen on while it builds. If a package is already
+in that folder (built on a computer, with the Windows launcher or `thps-extract pack`) the setup screen is skipped.
+
+Developer option (any platform): `thps_viewer out.thpkg --setup-disc <image> --skate` shows the same setup screen and builds from that path.
 
 **Controls:** a gamepad (Bluetooth, USB, or a handheld's built-in controls): d-pad or left stick steer, Cross ollie, Square flip, Circle grab, Triangle grind,
 L1 / R1 spin, **R2 fires a portal** (Orange first, then Blue). Tapping the screen also fires a portal. There are no on-screen skating controls yet.
