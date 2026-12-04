@@ -46,7 +46,7 @@ task, stop and say so in the hand-back note (below) instead of working around it
 
 Every experiment folder has a `BRIEF.md` (what to build) and a `HANDBACK.md` (what happened). When you stop, fill in `HANDBACK.md` honestly and
 completely, including what you did **not** verify. Do not report something as done that the gate did not show.
-The first experiment is `engine/src/experiments/paint/` (THPS-Paint): start from its `BRIEF.md`.
+The first experiment is `engine/src/experiments/portal/` (THPS + Portals): read its `README.md`. New experiments go in their own folder beside it.
 
 ## Quick reference
 

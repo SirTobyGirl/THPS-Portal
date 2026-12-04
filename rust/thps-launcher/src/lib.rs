@@ -47,7 +47,7 @@ pub fn game_of_package(p: &Path) -> Option<u32> {
 }
 
 /// Viewer arguments for playing `pkg`. Levels of THPS 2-4 take the skater tables from THPS 1's package when it sits in the same folder.
-/// `extra` is split on spaces and appended (more viewer options, e.g. `--experiment paint`).
+/// `extra` is split on spaces and appended (more viewer options, e.g. `--experiment portal`).
 pub fn play_args(pkg: &Path, level: &str, extra: &str) -> Vec<OsString> {
     let mut a: Vec<OsString> = vec![pkg.into()];
     let level = level.trim();
@@ -193,7 +193,7 @@ mod tests {
         let strs = |v: Vec<OsString>| v.into_iter().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>();
         let p1 = dir.join("thps1.thpkg");
         assert_eq!(strs(play_args(&p1, "warehouse", "")), [p1.to_string_lossy(), "--level".into(), "warehouse".into(), "--skate".into()]);
-        assert_eq!(strs(play_args(&p1, "  ", "--experiment paint  --mute"))[1..], ["--skate", "--experiment", "paint", "--mute"]);
+        assert_eq!(strs(play_args(&p1, "  ", "--experiment portal  --mute"))[1..], ["--skate", "--experiment", "portal", "--mute"]);
         let p2 = dir.join("thps2.thpkg");
         assert!(!strs(play_args(&p2, "hangar", "")).contains(&"--tables".to_string()), "no THPS 1 package, no tables argument");
         std::fs::write(&p1, b"x").unwrap();

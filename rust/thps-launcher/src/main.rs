@@ -128,7 +128,7 @@ impl App {
             });
             ui.horizontal(|ui| {
                 ui.label("Extra options:");
-                ui.add(egui::TextEdit::singleline(&mut self.extra).desired_width(260.0)).on_hover_text("e.g. --experiment paint   --no-help   --mute");
+                ui.add(egui::TextEdit::singleline(&mut self.extra).desired_width(260.0)).on_hover_text("e.g. --experiment portal   --no-help   --mute");
             });
         }
         ui.horizontal(|ui| {

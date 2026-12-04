@@ -7,7 +7,5 @@ CMake picks them up on the next configure: the `.cpp` files become the object li
 
 `thps_viewer --list-experiments` shows what is registered; `--experiment NAME` runs only the named ones.
 
-Experiments in this base:
-- `paint/`: THPS-Paint, a skeleton waiting for an implementation (read its `BRIEF.md`).
+Experiments in this fork:
 - `portal/`: THPS + Portals, working (Blue / Orange pair; see its `README.md`).
-Each experiment folder carries a `BRIEF.md` (what to build) and a `HANDBACK.md` (what was done, for the next agent or for Claude).

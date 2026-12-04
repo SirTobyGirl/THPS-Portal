@@ -1,8 +1,9 @@
-# THPS sandbox base
+# THPS-Portal
 
-A small, stripped-down base for **experiments** on top of a clean-room engine for the PlayStation Tony Hawk's Pro Skater games:
-deterministic 30 Hz skater physics, collision and rails, a GLES 3.0 renderer, sound and the retail-style HUD, all driven by data read
-from **your own disc** at run time. Fork it, drop an experiment into `engine/src/experiments/`, and play.
+Skate through portals in the PlayStation Tony Hawk's Pro Skater engine: press **F** to shoot an Orange and then a Blue portal onto flat walls, and
+skate through one to come out of the other with your speed, combo and special meter intact. The portals show the other side live.
+This is a fork of [thps-sandbox-base](https://github.com/SirTobyGirl/thps-sandbox-base) (the clean-room engine slice and the experiment hook) with the
+portal experiment as its main feature. It runs from **your own disc**: no game data is included.
 
 > **Everything here is experimental.** It is unfinished software, provided as is, with no warranty. It may crash or behave unexpectedly,
 > and the authors are not responsible for any damage or data loss from building or using it. It is not affiliated with the games'
@@ -21,7 +22,7 @@ tables are read from a package you build yourself from a disc image you own. `.g
 | `rust/thps-launcher` | quick UI: pick your disc image, Build, Play (egui; builds on demand, see below) |
 | `rust/thps-ffi` | the C ABI the engine uses (`engine/include/thps_ffi.h` is generated from it) |
 | `engine/` | C++20 engine: SDL3 + GLES 3.0 renderer, skater physics, camera, collision, sound, HUD, direct-boot viewer |
-| `engine/src/experiments/` | the extension point, one folder per experiment (`paint/` is the first): see below |
+| `engine/src/experiments/portal/` | the portal experiment (the point of this fork); the folder is also the example of how to write an experiment |
 
 Left out on purpose: the multi-mode menu, career / story / Spider-Man campaign code, the full builder GUI and the PS2 porter.
 
@@ -43,7 +44,7 @@ cargo run -p thps-launcher --release      # first run compiles egui, a few minut
 ```
 
 Pick your own disc image (or drop it on the window), press **Build** (writes `thps1.thpkg` etc. to `~/.local/share/thps-sandbox/`), then **Play**
-(choose the package and level; "Extra options" takes viewer flags such as `--experiment paint`). The launcher finds `build/engine/thps_viewer`
+(choose the package and level; "Extra options" takes viewer flags such as `--experiment portal`). The launcher finds `build/engine/thps_viewer`
 on its own, so build the engine first. It needs a desktop session; on a machine without one use the command line below.
 
 ## Pack your disc and run (command line)
@@ -60,15 +61,17 @@ A gamepad adds to the keyboard. Other games' levels need the skater tables of TH
 Headless (for tests and screenshots): `thps_viewer thps1.thpkg --skate --ticks 150 --hold up,jump --screenshot out.png`
 (`--hold` tokens: `up down left right jump flip grab grind special`; `--wav out.wav` renders the sound of the run, `--dump-frames DIR` every tick's frame).
 
-## Experiments
+## THPS-Portal
 
-An experiment is a folder `engine/src/experiments/<name>/` (see `experiment_hook.h` there). It derives from `ExperimentHook`
-(`init`, `fixed_tick`, `render_overlay`, `shutdown`) and registers itself with `THPS_REGISTER_EXPERIMENT`. CMake compiles every `<name>/*.cpp`
-into the viewer and every `<name>/tests/*_headless.cpp` into a test, and the main loop calls the hooks, so no core file changes and your fork keeps
-merging cleanly with this base. `thps_viewer --list-experiments` lists what is registered; `--experiment NAME` runs only the named ones.
-
-Experiments so far: **THPS + Portals** (`portal/`, working: F fires Blue and Orange portals on walls, skate through them with your momentum) and **THPS-Paint** (`engine/src/experiments/paint/`): the skater leaves a coloured ribbon of paint behind him. Its skeleton
-works; `BRIEF.md` in its folder says what is left and `HANDBACK.md` is where an implementing agent reports back. AI agents: read `AGENTS.md` first.
+- **F** fires an orb along the skater's heading: Orange first, then Blue (the queue flips on a placement). An orb sticks to a flat wall only (a floor,
+  ceiling, vert ramp or too-small wall makes it fizzle) and cuts the wall open.
+- Skate through one portal and out of the other: the skater and the chase camera keep their momentum, combo and special meter.
+- Run: `build/engine/thps_viewer thps1.thpkg --level warehouse --skate` (the experiment is on by default; `--experiment portal` runs only it).
+- No keyboard (screenshots, demo captures): `THPS_PORTAL_FIRE=90,110 thps_viewer thps1.thpkg --skate --ticks 420 --hold up,left --screenshot out.png`
+  fires at logic ticks 90 and 110.
+- Not included: level-to-level doors (they need a pool of loaded scenes the single-level loop does not have) and gamepad fire.
+- Details, files and tests: `engine/src/experiments/portal/README.md`. More experiments can live beside it; see `engine/src/experiments/experiment_hook.h`
+  (`init`, `fixed_tick`, `after_tick`, `render_overlay`, `shutdown`) and `AGENTS.md`.
 
 ## Verify
 
