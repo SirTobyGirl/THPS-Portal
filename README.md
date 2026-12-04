@@ -18,11 +18,12 @@ tables are read from a package you build yourself from a disc image you own. `.g
 |---|---|
 | `rust/thpkg-core` | the `.thpkg` container format |
 | `rust/thps-extract` | disc reader, format decoders and the `thps-extract` command line (pack a disc into a `.thpkg`) |
+| `rust/thps-launcher` | quick UI: pick your disc image, Build, Play (egui; builds on demand, see below) |
 | `rust/thps-ffi` | the C ABI the engine uses (`engine/include/thps_ffi.h` is generated from it) |
 | `engine/` | C++20 engine: SDL3 + GLES 3.0 renderer, skater physics, camera, collision, sound, HUD, direct-boot viewer |
 | `engine/src/experiments/` | the extension point, one folder per experiment (`paint/` is the first): see below |
 
-Left out on purpose: the multi-mode menu, career / story / Spider-Man campaign code, the builder GUI and the PS2 porter.
+Left out on purpose: the multi-mode menu, career / story / Spider-Man campaign code, the full builder GUI and the PS2 porter.
 
 ## Build
 
@@ -35,7 +36,17 @@ cmake --build build
 
 This gives `build/engine/thps_viewer` and `build/thps-extract`.
 
-## Pack your disc and run
+## Quick UI: select a disc, Build, Play
+
+```bash
+cargo run -p thps-launcher --release      # first run compiles egui, a few minutes
+```
+
+Pick your own disc image (or drop it on the window), press **Build** (writes `thps1.thpkg` etc. to `~/.local/share/thps-sandbox/`), then **Play**
+(choose the package and level; "Extra options" takes viewer flags such as `--experiment paint`). The launcher finds `build/engine/thps_viewer`
+on its own, so build the engine first. It needs a desktop session; on a machine without one use the command line below.
+
+## Pack your disc and run (command line)
 
 ```bash
 build/thps-extract pack "Tony Hawk's Pro Skater.bin" -o thps1.thpkg        # your own disc image (.bin/.img/.cue)

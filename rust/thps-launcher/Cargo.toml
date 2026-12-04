@@ -1,0 +1,19 @@
+[package]
+name = "thps-launcher"
+version.workspace = true
+edition.workspace = true
+description = "Quick UI for the sandbox base: pick your disc image, build the package, play"
+
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:rfd"]
+
+[dependencies]
+thps-extract = { path = "../thps-extract" }
+eframe = { version = "0.37", optional = true }
+rfd = { version = "0.18", optional = true }
+
+[[bin]]
+name = "thps-launcher"
+path = "src/main.rs"
+required-features = ["gui"]

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["rust/thpkg-core", "rust/thps-extract", "rust/thps-ffi"]
+members = ["rust/thpkg-core", "rust/thps-extract", "rust/thps-ffi", "rust/thps-launcher"]
+# The default set leaves out the GUI launcher so `cargo test` / the gate do not compile egui; build it with `cargo build -p thps-launcher --release`.
+default-members = ["rust/thpkg-core", "rust/thps-extract", "rust/thps-ffi"]
 
 [workspace.package]
 edition = "2021"

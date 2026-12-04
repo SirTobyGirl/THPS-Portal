@@ -9,8 +9,11 @@ cd "$(dirname "$0")/.."
 BUILD_DIR="${BUILD_DIR:-build}"
 
 echo "=== [1/4] Rust: tests and clippy ==="
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo test
+cargo clippy --all-targets -- -D warnings
+# the launcher's logic (disc selection, build session, viewer arguments) without compiling its egui front end
+cargo test -p thps-launcher --no-default-features
+cargo clippy -p thps-launcher --no-default-features --all-targets -- -D warnings
 
 echo "=== [2/4] C++ build (engine + FFI) ==="
 GEN=(); command -v ninja >/dev/null 2>&1 && GEN=(-G Ninja)
