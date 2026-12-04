@@ -1,9 +1,10 @@
 // Experiment hooks: the one extension point for forks of this sandbox.
 //
-// Drop a .cpp file into src/experiments/, derive from ExperimentHook, and register it with THPS_REGISTER_EXPERIMENT. CMake compiles every
-// src/experiments/*.cpp into the viewer, and the main loop calls the hooks, so no core engine file has to change:
+// Make a folder src/experiments/<name>/, put a .cpp in it that derives from ExperimentHook and registers it with THPS_REGISTER_EXPERIMENT.
+// CMake compiles every src/experiments/<name>/*.cpp into the viewer (and every <name>/tests/*_headless.cpp into a ctest), and the main loop
+// calls the hooks, so no core engine file has to change:
 //
-//   // src/experiments/low_gravity.cpp
+//   // src/experiments/low_gravity/low_gravity.cpp
 //   #include "experiments/experiment_hook.h"
 //   namespace {
 //   class LowGravity : public thps::experiments::ExperimentHook {

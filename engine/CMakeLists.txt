@@ -64,10 +64,33 @@ target_link_libraries(thps_engine_core PUBLIC thps_engine thps_physics SDL3::SDL
 target_compile_options(thps_engine_core PUBLIC ${GLES3_EXTRA_FLAGS})
 target_compile_options(thps_engine_core PRIVATE -Wall -Wextra -Werror)
 
-# Experiments (src/experiments/): every .cpp dropped in that folder is compiled into the viewer and registers itself with
-# THPS_REGISTER_EXPERIMENT (see src/experiments/experiment_hook.h). Core engine files never need to change.
-file(GLOB THPS_EXPERIMENT_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/experiments/*.cpp)
-add_executable(thps_viewer src/main.cpp ${THPS_EXPERIMENT_SOURCES})
+# Experiments: one folder per experiment, src/experiments/<name>/. Every .cpp directly in that folder is compiled into an object library
+# `exp_<name>` that the viewer links, so its THPS_REGISTER_EXPERIMENT registration is never dropped by the linker (see
+# src/experiments/experiment_hook.h). Every tests/*_headless.cpp inside the folder becomes a ctest executable `exp_<name>_<test>` that links
+# the same objects. Core engine files never need to change.
+set(THPS_EXPERIMENT_OBJECTS "")
+file(GLOB THPS_EXPERIMENT_DIRS CONFIGURE_DEPENDS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/src/experiments/*)
+foreach(exp_dir ${THPS_EXPERIMENT_DIRS})
+  if(IS_DIRECTORY ${exp_dir})
+    get_filename_component(exp_name ${exp_dir} NAME)
+    file(GLOB exp_srcs CONFIGURE_DEPENDS ${exp_dir}/*.cpp)
+    if(exp_srcs)
+      add_library(exp_${exp_name} OBJECT ${exp_srcs})
+      target_link_libraries(exp_${exp_name} PUBLIC thps_engine_core)
+      target_compile_options(exp_${exp_name} PRIVATE -Wall -Wextra -Werror -ffp-contract=off)
+      list(APPEND THPS_EXPERIMENT_OBJECTS $<TARGET_OBJECTS:exp_${exp_name}>)
+      file(GLOB exp_tests CONFIGURE_DEPENDS ${exp_dir}/tests/*_headless.cpp)
+      foreach(exp_test ${exp_tests})
+        get_filename_component(exp_test_name ${exp_test} NAME_WE)
+        add_executable(exp_${exp_name}_${exp_test_name} ${exp_test} $<TARGET_OBJECTS:exp_${exp_name}>)
+        target_link_libraries(exp_${exp_name}_${exp_test_name} PRIVATE thps_engine_core)
+        target_compile_options(exp_${exp_name}_${exp_test_name} PRIVATE -Wall -Wextra -Werror -ffp-contract=off)
+        add_test(NAME exp_${exp_name}_${exp_test_name} COMMAND exp_${exp_name}_${exp_test_name})
+      endforeach()
+    endif()
+  endif()
+endforeach()
+add_executable(thps_viewer src/main.cpp ${THPS_EXPERIMENT_OBJECTS})
 target_link_libraries(thps_viewer PRIVATE thps_engine_core)
 target_compile_options(thps_viewer PRIVATE -Wall -Wextra -Werror)
 

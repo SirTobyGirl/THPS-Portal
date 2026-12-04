@@ -20,7 +20,7 @@ tables are read from a package you build yourself from a disc image you own. `.g
 | `rust/thps-extract` | disc reader, format decoders and the `thps-extract` command line (pack a disc into a `.thpkg`) |
 | `rust/thps-ffi` | the C ABI the engine uses (`engine/include/thps_ffi.h` is generated from it) |
 | `engine/` | C++20 engine: SDL3 + GLES 3.0 renderer, skater physics, camera, collision, sound, HUD, direct-boot viewer |
-| `engine/src/experiments/` | the extension point (empty): see below |
+| `engine/src/experiments/` | the extension point, one folder per experiment (`paint/` is the first): see below |
 
 Left out on purpose: the multi-mode menu, career / story / Spider-Man campaign code, the builder GUI and the PS2 porter.
 
@@ -51,10 +51,13 @@ Headless (for tests and screenshots): `thps_viewer thps1.thpkg --skate --ticks 1
 
 ## Experiments
 
-An experiment is one `.cpp` file in `engine/src/experiments/` (see `experiment_hook.h` there). It derives from `ExperimentHook`
-(`init`, `fixed_tick`, `render_overlay`, `shutdown`) and registers itself with `THPS_REGISTER_EXPERIMENT`. CMake compiles every file in that
-folder into the viewer and the main loop calls the hooks, so no core file changes and your fork keeps merging cleanly with this base.
-`thps_viewer --list-experiments` lists what is registered; `--experiment NAME` runs only the named ones.
+An experiment is a folder `engine/src/experiments/<name>/` (see `experiment_hook.h` there). It derives from `ExperimentHook`
+(`init`, `fixed_tick`, `render_overlay`, `shutdown`) and registers itself with `THPS_REGISTER_EXPERIMENT`. CMake compiles every `<name>/*.cpp`
+into the viewer and every `<name>/tests/*_headless.cpp` into a test, and the main loop calls the hooks, so no core file changes and your fork keeps
+merging cleanly with this base. `thps_viewer --list-experiments` lists what is registered; `--experiment NAME` runs only the named ones.
+
+The first experiment is **THPS-Paint** (`engine/src/experiments/paint/`): the skater leaves a coloured ribbon of paint behind him. The skeleton
+works; `BRIEF.md` in its folder says what is left and `HANDBACK.md` is where an implementing agent reports back. AI agents: read `AGENTS.md` first.
 
 ## Verify
 
