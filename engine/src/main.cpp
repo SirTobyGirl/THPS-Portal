@@ -40,6 +40,8 @@
 #include "png.h"
 #include "renderer.h"
 #include "scene.h"
+#include "menu_flow.h"
+#include "menu_screen.h"
 #include "setup_screen.h"
 #include "skate_session.h"
 
@@ -58,6 +60,9 @@ struct Options {
   std::string package;
   std::vector<std::string> geometry, library, experiments;
   std::string screenshot, trg, restart, level = "warehouse", tables, hold, wav, dump_dir;
+  std::string menu_keys;   // --menu-keys up,down,accept,back,start: scripted menu input (tests, demos)
+  bool menu = false;       // --menu: show the start menu even when a level was named
+  bool menus = false;      // the menus (start, pause) are available: set for interactive runs
   std::string setup_disc;  // --setup-disc <image>: build the package (the positional argument names it) from this disc image first, showing the setup screen
   int width = 1280, height = 720;  // 16:9 widescreen
   bool has_cam = false;
@@ -89,6 +94,8 @@ bool parse(int argc, char** argv, Options* o) {
     else if (a == "--dump-frames" && need(1)) o->dump_dir = argv[++i];
     else if (a == "--setup-disc" && need(1)) o->setup_disc = argv[++i];
     else if (a == "--experiment" && need(1)) o->experiments.push_back(argv[++i]);
+    else if (a == "--menu") o->menu = o->skate = true;
+    else if (a == "--menu-keys" && need(1)) o->menu_keys = argv[++i];
     else if (a == "--overlay") o->overlay = true;
     else if (a == "--fog") o->fog = true;
     else if (a == "--spawn") o->spawn = true;
@@ -279,15 +286,46 @@ bool write_wav(const std::string& path, const std::vector<int16_t>& pcm) {
   return true;
 }
 
+// How a level run ended: leave the program, back to the start menu, or straight into another level (chosen from the pause menu).
+struct RunExit {
+  int code = 0;
+  enum Next { Quit, Menu, Play } next = Quit;
+  std::string level;
+};
+
+// The file stem of the level `opt` names ("warehouse" is the stem "skware").
+std::string level_stem(const Options& o) {
+  const std::string n = lower(o.level);
+  return n == "warehouse" ? "skware" : n;
+}
+
+// The levels a package can play (those with a decodable .TRG), in the game's own order when its tables are there, with the game's own names.
+std::vector<thps::LevelEntry> level_entries(const std::string& package) {
+  std::string err;
+  auto pkg = thps::Package::open(package, &err);
+  std::vector<thps::LevelEntry> out;
+  if (!pkg) return out;
+  std::set<std::string> playable;
+  for (const auto& l : list_levels(*pkg))
+    if (pkg->asset_type(l + "_t.trg") == "TRG2") playable.insert(l);
+  for (const auto& n : pkg->level_names()) {
+    if (!playable.count(n.trg)) continue;
+    out.push_back({n.trg, n.name.empty() ? n.trg : n.name});
+    playable.erase(n.trg);
+  }
+  for (const auto& l : playable) out.push_back({l, l});  // levels the tables do not name
+  return out;
+}
+
 // Loads the chosen level and runs it until the player leaves (or renders the headless --screenshot run). Returns the process exit code.
-int run(thps::GlWindow& win, Options opt) {
+RunExit run(thps::GlWindow& win, Options opt, const std::vector<thps::LevelEntry>& levels) {
   std::string err;
   auto pkg = thps::Package::open(opt.package, &err);
-  if (!pkg) { report("%s\n", err.c_str()); return 1; }
-  if (!resolve_level(*pkg, &opt, &err)) { report("%s\n", err.c_str()); return 1; }
+  if (!pkg) { report("%s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
+  if (!resolve_level(*pkg, &opt, &err)) { report("%s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
   std::unique_ptr<thps::Scene> scene = opt.trg.empty() ? thps::Scene::load(*pkg, opt.geometry, opt.library, &err)
                                                        : thps::Scene::load_level(*pkg, opt.trg, opt.restart, opt.geometry, opt.library, &err);
-  if (!scene) { report("%s\n", err.c_str()); return 1; }
+  if (!scene) { report("%s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
   const ThpsSceneInfo& si = scene->info();
   const ThpsLevelInfo& li = scene->level();
   std::printf("scene: %u vertices, %u batches, %u textures, %u objects drawn, %u unresolved faces\n", si.vertex_count, si.batch_count, si.texture_count,
@@ -309,7 +347,7 @@ int run(thps::GlWindow& win, Options opt) {
   const bool shot = !opt.screenshot.empty();
   thps::Renderer renderer;
   thps::Renderer* rp = &renderer;
-  if (!rp->init(&err) || !rp->upload(*scene, &err)) { report("renderer: %s\n", err.c_str()); return 1; }
+  if (!rp->init(&err) || !rp->upload(*scene, &err)) { report("renderer: %s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
 
   const thps::Vec3 bmin{si.bounds_min[0], si.bounds_min[1], si.bounds_min[2]};
   const thps::Vec3 bmax{si.bounds_max[0], si.bounds_max[1], si.bounds_max[2]};
@@ -346,16 +384,16 @@ int run(thps::GlWindow& win, Options opt) {
   std::unique_ptr<thps::Character> body;
   uint32_t skater_frame = 0;
   if (opt.skate) {
-    if (opt.trg.empty()) { report("--skate needs a level with a .TRG (try --level warehouse)\n"); return 1; }
+    if (opt.trg.empty()) { report("--skate needs a level with a .TRG (try --level warehouse)\n"); return RunExit{1, RunExit::Quit, {}}; }
     if (!opt.tables.empty()) {  // skater tables, sounds and HUD fonts of another package (THPS 1's, for a level of a later game)
       tables_pkg = thps::Package::open(opt.tables, &err);
-      if (!tables_pkg) { report("--tables: %s\n", err.c_str()); return 1; }
+      if (!tables_pkg) { report("--tables: %s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
     }
     const thps::Package& tp = tables_pkg ? *tables_pkg : *pkg;
     skate = std::make_unique<thps::SkateSession>();
     if (!skate->init(*pkg, *scene, opt.geometry, "hawk.psx", opt.skater, &err, tables_pkg.get())) {  // (hawk.psx: only the animation frame counts)
       report("skate: %s\n", err.c_str());
-      return 1;
+      return RunExit{1, RunExit::Quit, {}};
     }
     if (opt.fxdemo) skate->set_fx_demo(true);
     if (opt.timer) skate->set_timer_visible(true);
@@ -377,7 +415,7 @@ int run(thps::GlWindow& win, Options opt) {
         hud_assets.reset();
       }
     }
-    help_lines = {"ARROWS / WASD  MOVE", "SPACE / ENTER  JUMP", "Z GRIND   X FLIP   C GRAB", "Q / E  SPIN", "R RESTART  TAB CAMERA", "H HIDE HELP   ESC QUIT",
+    help_lines = {"ARROWS / WASD  MOVE", "SPACE / ENTER  JUMP", "Z GRIND   X FLIP   C GRAB", "Q / E  SPIN", "R RESTART  TAB CAMERA", "H HIDE HELP   ESC / START MENU",
                   "PAD: X JUMP SQ FLIP O GRAB TRI GRIND", "PAD: L1/R1 SPIN"};
     rp->set_overlay_text(opt.no_help ? std::vector<std::string>{} : help_lines, 2, 0);
     std::printf("skate: skater %d, 30 Hz fixed step\n", opt.skater);
@@ -409,7 +447,7 @@ int run(thps::GlWindow& win, Options opt) {
   ctx.scene = scene.get();
   ctx.viewport_w = opt.width;
   ctx.viewport_h = opt.height;
-  if (!experiments.init(ctx, &err)) { report("%s\n", err.c_str()); return 1; }
+  if (!experiments.init(ctx, &err)) { report("%s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
   if (experiments.size() > 0) std::printf("experiments: %zu active\n", experiments.size());
 
   // ---- per-frame state pushed to the renderer ----
@@ -485,7 +523,7 @@ int run(thps::GlWindow& win, Options opt) {
         in.ollie = has("jump") && t % 40 == 0;  // tap every 40 ticks
         step(in);
         if (!opt.dump_dir.empty()) {  // every tick's frame, for demo videos
-          if (!dump_target.fbo && !dump_target.create(opt.width, opt.height, &err)) { report("%s\n", err.c_str()); return 1; }
+          if (!dump_target.fbo && !dump_target.create(opt.width, opt.height, &err)) { report("%s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
           sync_frame(opt.width, opt.height);
           glBindFramebuffer(GL_FRAMEBUFFER, dump_target.fbo);
           render_frame(*rp, cam, &game_view, opt.width, opt.height, look);
@@ -509,11 +547,11 @@ int run(thps::GlWindow& win, Options opt) {
                   phys::vec_speed(st.vel) >> 12);
     }
     thps::OffscreenTarget target;
-    if (!target.create(opt.width, opt.height, &err)) { report("%s\n", err.c_str()); return 1; }
+    if (!target.create(opt.width, opt.height, &err)) { report("%s\n", err.c_str()); return RunExit{1, RunExit::Quit, {}}; }
     glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
     render_frame(*rp, cam, use_game_view ? &game_view : nullptr, opt.width, opt.height, look);
     const GLenum gl = glGetError();
-    if (gl != GL_NO_ERROR) { report("GL error 0x%x\n", gl); return 1; }
+    if (gl != GL_NO_ERROR) { report("GL error 0x%x\n", gl); return RunExit{1, RunExit::Quit, {}}; }
     const std::vector<uint8_t> px = target.read_rgba_top_first();
     int clr[3];
     for (int c = 0; c < 3; ++c) clr[c] = static_cast<int>(std::lround(look.clear[c] * 255.0f));
@@ -521,12 +559,12 @@ int run(thps::GlWindow& win, Options opt) {
     for (size_t i = 0; i + 3 < px.size(); i += 4)
       if (std::abs(px[i] - clr[0]) > 2 || std::abs(px[i + 1] - clr[1]) > 2 || std::abs(px[i + 2] - clr[2]) > 2) ++drawn;
     std::printf("coverage: %.3f\n", static_cast<double>(drawn) / static_cast<double>(px.size() / 4));
-    if (!thps::write_png(opt.screenshot, px, opt.width, opt.height)) { report("failed to write %s\n", opt.screenshot.c_str()); return 1; }
+    if (!thps::write_png(opt.screenshot, px, opt.width, opt.height)) { report("failed to write %s\n", opt.screenshot.c_str()); return RunExit{1, RunExit::Quit, {}}; }
     std::printf("wrote %s (%dx%d)\n", opt.screenshot.c_str(), opt.width, opt.height);
     target.destroy();
     experiments.shutdown();
     rp->release();
-    return 0;
+    return RunExit{};
   }
 
   // ---- interactive loop ----
@@ -544,10 +582,55 @@ int run(thps::GlWindow& win, Options opt) {
   int title_frames = 0;
   PadReader padr;
   padr.open_first();
+  RunExit exit_info;
+  std::unique_ptr<thps::MenuFlow> pause;  // the pause menu while it is open: the world stands still under it
+  bool stick_armed = true;
+  auto close_pause = [&]() {
+    pause.reset();
+    rp->set_overlay_text({}, 3, 2);
+    last = SDL_GetTicksNS();
+    sim_accum = 0;
+  };
+  auto handle_pause = [&](thps::MenuNav nav) {
+    const thps::MenuFlow::Result res = pause->handle(nav);
+    using K = thps::MenuFlow::Result;
+    if (res.kind == K::Resume) close_pause();
+    else if (res.kind == K::Restart) { skate->respawn(); close_pause(); }
+    else if (res.kind == K::MainMenu) { exit_info.next = RunExit::Menu; running = false; }
+    else if (res.kind == K::Quit) running = false;
+    else if (res.kind == K::Play) { exit_info.next = RunExit::Play; exit_info.level = res.level; running = false; }
+    else { rp->set_overlay_text(pause->lines(), 3, 2); thps::log_menu_lines(pause->lines()); }
+  };
+  auto open_pause = [&]() {
+    pause = std::make_unique<thps::MenuFlow>(levels, true, level_stem(opt));
+    stick_armed = true;
+    rp->set_overlay_text(pause->lines(), 3, 2);
+    thps::log_menu_lines(pause->lines());
+  };
   while (running) {
+    if (skate && opt.menus && thps::g_menu_script && !thps::g_menu_script->done()) {  // scripted menu input, one step per frame
+      const thps::MenuNav nav = thps::g_menu_script->keys[thps::g_menu_script->at++];
+      if (pause) handle_pause(nav);
+      else if (nav == thps::MenuNav::Start || nav == thps::MenuNav::Back) open_pause();
+    }
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(win.window, &ww, &wh);
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       padr.on_event(e);
+      if (skate && opt.menus && e.type != SDL_EVENT_QUIT) {
+        if (pause) {  // every event goes to the menu while it is open
+          const thps::MenuNav nav = thps::menu_nav_from_event(e, ww, wh, &stick_armed);
+          if (nav != thps::MenuNav::None) handle_pause(nav);
+          continue;
+        }
+        const bool open = (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK)) ||
+                          (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START);
+        if (open) {
+          open_pause();
+          continue;
+        }
+      }
       if (e.type == SDL_EVENT_QUIT) running = false;
       else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) running = false;
       else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_H && skate) {
@@ -567,7 +650,9 @@ int run(thps::GlWindow& win, Options opt) {
     const bool* keys = SDL_GetKeyboardState(nullptr);
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(win.window, &w, &h);
-    if (skate) {
+    if (skate && pause) {
+      // paused: the world stands still under the menu (the last frame stays on screen)
+    } else if (skate) {
       sim_accum += dt;
       phys::Input in;
       in.left = keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A];
@@ -626,9 +711,8 @@ int run(thps::GlWindow& win, Options opt) {
   }
   experiments.shutdown();
   rp->release();
-  return 0;
+  return exit_info;
 }
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -698,7 +782,39 @@ int main(int argc, char** argv) {
       return 1;
     }
   }
-  const int code = run(win, opt);
+  // Menus: the start menu (when --skate is given without a level, or with --menu) and the pause menu in game. Headless runs never show them.
+  opt.menus = opt.screenshot.empty();
+  thps::MenuScript script;
+  if (!opt.menu_keys.empty()) {
+    script.keys = thps::parse_menu_keys(opt.menu_keys);
+    thps::g_menu_script = &script;
+  }
+  std::vector<thps::LevelEntry> levels;
+  if (opt.menus && opt.skate) levels = level_entries(opt.package);
+  bool show_menu = opt.menus && opt.skate && ((!opt.level_given && opt.geometry.empty()) || opt.menu);
+  int code = 0;
+  for (;;) {
+    if (show_menu) {
+      const thps::StartChoice c = thps::run_start_menu(win, levels, false, level_stem(opt), opt.frames);
+      if (!c.play) break;
+      opt.level = c.level;
+      opt.level_given = true;
+    }
+    const RunExit r = run(win, opt, levels);
+    code = r.code;
+    if (r.code != 0 || r.next == RunExit::Quit) break;
+    if (r.next == RunExit::Play) {  // a level chosen from the pause menu: straight into it
+      opt.level = r.level;
+      show_menu = false;
+    } else {
+      show_menu = true;  // back to the start menu
+    }
+    opt.level_given = true;
+    opt.geometry.clear();
+    opt.library.clear();
+    opt.trg.clear();
+    opt.restart.clear();
+  }
   win.destroy();
   return code;
 }

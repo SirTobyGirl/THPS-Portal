@@ -6,13 +6,14 @@ You need your own copy of Tony Hawk's Pro Skater (PlayStation disc image: .cue +
 Easy way
 1. Double-click thps-launcher.exe.
 2. Select disc... (your THPS 1 disc image), then Build. It takes a minute or two.
-3. Play. In the game, press F to shoot an Orange and then a Blue portal onto flat walls and skate through them.
+3. Play. A start menu opens: choose Play, then a level. In the game, press F to shoot an Orange and then a Blue portal onto flat walls and skate through them. Esc opens the menu (resume, restart, change level, main menu).
 
 Without the launcher (command prompt in this folder)
   thps-extract.exe pack "C:\path\to\Tony Hawk's Pro Skater (USA).cue" -o thps1.thpkg
-  thps_viewer.exe thps1.thpkg --level warehouse --skate
+  thps_viewer.exe thps1.thpkg --skate          (start menu: pick a level)
+  thps_viewer.exe thps1.thpkg --level warehouse --skate          (straight into a level)
 
-Controls: arrows or WASD steer, Space ollie, Z grind, X flip, C grab, Q/E spin, F fire a portal, R respawn, Tab camera, H hide help, Esc quit.
+Controls: arrows or WASD steer, Space ollie, Z grind, X flip, C grab, Q/E spin, F or gamepad R2 fire a portal, R respawn, Tab camera, H hide help, Esc or gamepad Start opens the menu (resume, restart, change level, main menu, quit).
 
 Notes
 - Needs a GPU driver with OpenGL ES 3.0 support through WGL (NVIDIA, AMD and Intel drivers normally have it). If the game closes at once with a

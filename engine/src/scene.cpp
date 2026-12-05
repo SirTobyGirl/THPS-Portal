@@ -65,6 +65,32 @@ bool Package::asset_bytes(const std::string& name, std::string* out) const {
   return true;
 }
 
+std::vector<Package::LevelName> Package::level_names() const {
+  size_t n = 0;
+  const uint8_t* b = thps_package_career_tables(pkg_, &n);
+  std::vector<LevelName> out;
+  const std::string all = b ? std::string(reinterpret_cast<const char*>(b), n) : std::string();
+  for (size_t at = 0; at < all.size();) {
+    size_t nl = all.find('\n', at);
+    if (nl == std::string::npos) nl = all.size();
+    std::vector<std::string> f;
+    for (size_t q = at; q <= nl;) {
+      size_t t = all.find('\t', q);
+      if (t == std::string::npos || t > nl) t = nl;
+      f.push_back(all.substr(q, t - q));
+      q = t + 1;
+    }
+    at = nl + 1;
+    if (f.size() == 14 && f[0] == "L") {  // `L index name city is_competition trg ...`
+      std::string trg = lower(f[5]);
+      if (trg.size() > 4 && trg.compare(trg.size() - 4, 4, ".trg") == 0) trg.resize(trg.size() - 4);
+      if (trg.size() > 2 && trg.compare(trg.size() - 2, 2, "_t") == 0) trg.resize(trg.size() - 2);
+      out.push_back({trg, f[2]});
+    }
+  }
+  return out;
+}
+
 std::string Package::asset_type(const std::string& name) const {
   size_t n = 0;
   const uint8_t* b = thps_package_asset_names(pkg_, &n);

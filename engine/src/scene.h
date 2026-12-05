@@ -25,6 +25,10 @@ class Package {
   // The skaters this game offers, read from its executable: display name and model id (`<model>.psx`).
   struct SkaterInfo { std::string name, model; std::vector<uint8_t> stats; };  // stats: THPS 2/4 records' twelve stat bytes, empty for THPS 1
   std::vector<SkaterInfo> skater_roster() const;
+  // The level names of THPS 1's own tables (read from the disc's executable when the package was built): `trg` is the level's file stem lower-cased
+  // without its `_t` ("skware"), `name` what the game calls it ("Warehouse"). Empty for other games.
+  struct LevelName { std::string trg, name; };
+  std::vector<LevelName> level_names() const;
   // The bytes of one asset (empty and false when it is not there).
   bool asset_bytes(const std::string& name, std::string* out) const;
 

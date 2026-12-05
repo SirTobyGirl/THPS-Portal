@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")] // no console window behind the launcher on Windows
+
 //! THPS sandbox launcher: pick your own disc image, press Build, press Play. Nothing is downloaded and nothing leaves this computer.
 
 use eframe::egui;
@@ -18,7 +20,7 @@ impl App {
         App {
             s: Session::new(default_out_dir()),
             viewer: find_viewer().map(|p| p.display().to_string()).unwrap_or_else(|| "thps_viewer".into()),
-            level: "warehouse".into(),
+            level: String::new(),
             extra: String::new(),
             chosen: None,
             play_error: None,
@@ -123,8 +125,8 @@ impl App {
                         ui.selectable_value(&mut self.chosen, Some(p.clone()), name);
                     }
                 });
-                ui.label("Level:");
-                ui.add(egui::TextEdit::singleline(&mut self.level).desired_width(110.0)).on_hover_text("warehouse, school, ... (thps_viewer --list-levels lists them)");
+                ui.label("Level (blank: choose in game):");
+                ui.add(egui::TextEdit::singleline(&mut self.level).desired_width(110.0)).on_hover_text("leave blank to get the start menu; or a level such as warehouse");
             });
             ui.horizontal(|ui| {
                 ui.label("Extra options:");
